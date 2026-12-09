@@ -1,0 +1,21 @@
+# frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env*
+
+# backend
+backend/venv/
+backend/.venv/
+backend/.env
+backend/*.db
+backend/*.db-*
+__pycache__/
+.pytest_cache/
+
+# backups (dados reais, não versionar)
+backup-*.json
+backups/
+
+.claude/
+.DS_Store
+*.log

@@ -1,0 +1,77 @@
+name: Deploy
+
+"on":
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+env:
+  VPS_APP_DIR: /home/renan/apps/share-finance
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Backend tests
+        working-directory: backend
+        run: |
+          pip install -q -r requirements-dev.txt
+          python -m pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Frontend typecheck/build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist
+
+      - name: Set up SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+
+      - name: Deploy backend (pull, deps, migrations, restart)
+        run: |
+          ssh -i ~/.ssh/deploy_key "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            "set -e
+             cd ${{ env.VPS_APP_DIR }}
+             git fetch origin main && git reset --hard origin/main
+             cd backend
+             ./venv/bin/pip install -q -r requirements.txt
+             # backup antes de mexer no schema
+             if [ -f share_finance.db ]; then ../deploy/backup.sh; fi
+             ./venv/bin/alembic upgrade head
+             sudo systemctl restart share-finance
+             for i in 1 2 3 4 5 6; do sudo systemctl is-active --quiet share-finance && break; sleep 2; done
+             sudo systemctl is-active share-finance"
+
+      - name: Sync frontend build
+        run: |
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key" \
+            dist/ "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:${{ env.VPS_APP_DIR }}/frontend/dist/"
+
+      - name: Health check
+        run: curl -fsS https://share.adyrenan.online/api/health
