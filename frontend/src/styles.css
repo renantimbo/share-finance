@@ -292,6 +292,9 @@ a { color: var(--brand-dark); }
   position: relative;
   transition: background 0.12s;
 }
+/* despesas: uma coluna a mais (categoria) */
+.with-cat .tr { grid-template-columns: 92px minmax(150px, 2fr) minmax(104px, 1fr) 112px 108px 112px 116px minmax(100px, 1fr) 68px; }
+.cat-by-purchase { padding: 0 0.45rem; font-size: 0.8rem; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .tr:not(.th)::before {
   content: '';
   position: absolute;
@@ -627,6 +630,7 @@ a { color: var(--brand-dark); }
 .reimb-toggle:hover { border-color: var(--warn); color: var(--warn); }
 .reimb-toggle.on { border-style: solid; border-color: var(--warn); background: var(--warn-bg); color: var(--warn); }
 .bars-cat { grid-template-columns: 170px 1fr 120px !important; }
+.bar-split { grid-column: 1 / -1; margin-top: -0.45rem; padding-left: 1.05rem; font-size: 0.75rem; }
 .bar-label .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 0.45rem; }
 .invoice-foot { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-top: 0.9rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
 .danger-text { color: var(--neg); }
@@ -847,6 +851,11 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--brand); 
 .dev-login p { margin: 0; }
 
 /* ---------- celular / tablet ---------- */
+@media (max-width: 1150px) {
+  .table.with-cat { overflow-x: auto; padding-bottom: 0.35rem; }
+  .with-cat .tr { min-width: 1035px; }
+}
+
 @media (max-width: 900px) {
   .cards { grid-template-columns: repeat(2, 1fr); }
   /* a tabela continua tabela: rola na horizontal em vez de virar cards */

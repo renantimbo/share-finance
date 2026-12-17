@@ -23,7 +23,7 @@ type Dialog =
   | null
 
 export default function SettingsPage() {
-  const { accounts, categories, recurring, cards, reload, accountName } = useCatalog()
+  const { accounts, categories, recurring, cards, reload, accountName, category } = useCatalog()
   const [dialog, setDialog] = useState<Dialog>(null)
 
   const remove = async (label: string, fn: () => Promise<void>) => {
@@ -59,6 +59,7 @@ export default function SettingsPage() {
                     <span className="muted small">
                       {KIND_LABEL[r.kind]}
                       {r.due_day ? ` · vence dia ${r.due_day}` : ''}
+                      {r.category_id != null && ` · ${category(r.category_id)?.name ?? ''}`}
                       {!r.active && ' · inativo'}
                     </span>
                   </div>
@@ -132,8 +133,8 @@ export default function SettingsPage() {
       </Section>
 
       <Section
-        title="Categorias do cartão"
-        hint="Usadas para classificar as compras da fatura (Comida, Lazer, Estudo…) e montar os dashboards."
+        title="Categorias"
+        hint="Classificam as despesas do Mensal e as compras do cartão (Comida, Lazer, Estudo…) e montam os dashboards."
         onAdd={() => setDialog({ type: 'category' })}>
         <ul className="list chips">
           {categories.map((c) => (
@@ -253,12 +254,14 @@ function ActiveToggle({ value, onChange, label }: { value: boolean; onChange: (v
 type RecurringForm = Omit<Recurring, 'id' | 'default_amount_cents'> & { default_amount_cents: number | null }
 
 function RecurringDialog({ item, onClose }: { item?: Recurring; onClose: () => void }) {
+  const { categories } = useCatalog()
   const initial: RecurringForm = item ? { ...item, default_amount_cents: item.default_amount_cents || null } : {
     name: '',
     kind: 'expense',
     default_amount_cents: null,
     due_day: null,
     account_id: null,
+    category_id: null,
     active: true,
     notes: '',
   }
@@ -297,13 +300,28 @@ function RecurringDialog({ item, onClose }: { item?: Recurring; onClose: () => v
               <DayPicker value={v.due_day} onChange={(d) => set('due_day', d)} />
             </Field>
           </div>
+          {v.kind === 'expense' && (
+            <Field label="Categoria (opcional)">
+              <select
+                value={v.category_id ?? ''}
+                onChange={(e) => set('category_id', e.target.value ? Number(e.target.value) : null)}
+              >
+                <option value="">—</option>
+                {categories.filter((c) => c.active || c.id === v.category_id).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label="Observações">
             <textarea rows={2} value={v.notes} onChange={(e) => set('notes', e.target.value)} />
           </Field>
           <ActiveToggle value={v.active} onChange={(a) => set('active', a)} label="Ativo (entra nos próximos meses)" />
           <p className="form-note">
             {item
-              ? 'Ao salvar, as mudanças valem do mês atual em diante, só nas contas ainda não pagas. Meses passados e contas pagas não mudam.'
+              ? 'Ao salvar, as mudanças valem do mês atual em diante, só nas contas ainda não pagas. Meses passados e contas pagas não mudam. A exceção é a categoria, que vale para o item em todos os meses.'
               : 'Entra já no mês atual e nos próximos.'}
           </p>
         </>

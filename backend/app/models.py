@@ -6,8 +6,8 @@ haver erro de arredondamento. Meses são strings ``YYYY-MM``.
 
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, select
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from .db import Base
 
@@ -62,10 +62,7 @@ class BankAccount(Base):
 
 
 class Category(Base):
-    """Categoria das compras do cartão de crédito (Comida, Lazer, Estudo...).
-
-    Os lançamentos do controle mensal (recorrentes) não usam categoria.
-    """
+    """Categoria dos gastos (Comida, Lazer, Estudo...): compras do cartão e despesas do controle mensal."""
 
     __tablename__ = "categories"
 
@@ -86,6 +83,8 @@ class RecurringItem(Base):
     default_amount_cents: Mapped[int] = mapped_column(Integer, default=0)
     due_day: Mapped[int | None] = mapped_column(Integer)
     account_id: Mapped[int | None] = mapped_column(ForeignKey("bank_accounts.id", ondelete="SET NULL"))
+    # Vale para o item em todos os meses (ver months.set_recurring_category).
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id", ondelete="SET NULL"), index=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     notes: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -120,6 +119,8 @@ class Entry(Base):
     expected_cents: Mapped[int] = mapped_column(Integer, default=0)
     actual_cents: Mapped[int | None] = mapped_column(Integer)
     account_id: Mapped[int | None] = mapped_column(ForeignKey("bank_accounts.id", ondelete="SET NULL"))
+    # Só em despesas. A despesa de uma fatura não tem: as categorias são as das compras dela.
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id", ondelete="SET NULL"), index=True)
     notes: Mapped[str] = mapped_column(Text, default="")
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
@@ -186,3 +187,9 @@ class CardTransaction(Base):
     reviewed: Mapped[bool] = mapped_column(Boolean, default=False)
 
     invoice: Mapped[Invoice] = relationship(back_populates="transactions")
+
+
+# Fatura que gerou a despesa (None nas outras). Só leitura.
+Entry.invoice_id = column_property(
+    select(Invoice.id).where(Invoice.entry_id == Entry.id).limit(1).correlate_except(Invoice).scalar_subquery()
+)

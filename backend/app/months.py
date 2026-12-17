@@ -2,15 +2,16 @@
 
 import calendar
 import re
+from collections import defaultdict
 from datetime import date, datetime, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from . import config
-from .models import EXPENSE, INCOME, Entry, Month, RecurringItem
-from .schemas import EntryOut, KindSummary, MonthOut, MonthSummary
+from .models import EXPENSE, INCOME, CardTransaction, Entry, Invoice, Month, RecurringItem
+from .schemas import CategoryTotal, EntryOut, KindSummary, MonthOut, MonthSummary
 
 YM_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 # Meses até "atual + N" são gerados automaticamente ao abrir; mais adiante, só pelo botão.
@@ -88,6 +89,20 @@ def apply_recurring_changes(db: Session, item: RecurringItem, changed: set[str],
     return len(entries)
 
 
+def set_recurring_category(db: Session, item: RecurringItem, category_id: int | None) -> None:
+    """Categoriza o recorrente e os lançamentos dele em todos os meses, inclusive passados e pagos.
+
+    Não muda valores, só a classificação: assim o histórico por categoria fica comparável.
+    """
+    item.category_id = category_id
+    db.execute(
+        update(Entry)
+        .where(Entry.recurring_item_id == item.id)
+        # updated_at fica igual: ele decide se o valor do mês novo vem do cadastro ou do mês anterior.
+        .values(category_id=category_id, updated_at=Entry.updated_at)
+    )
+
+
 def add_missing_recurring(db: Session, ym: str, user_id: int | None) -> int:
     """Cria no mês os recorrentes ativos que ainda não estão nele.
 
@@ -116,6 +131,7 @@ def add_missing_recurring(db: Session, ym: str, user_id: int | None) -> int:
                 due_date=due_date_for(ym, item.due_day),
                 expected_cents=expected_for_new_month(item, prev),
                 account_id=(prev.account_id if prev and prev.account_id else item.account_id),
+                category_id=item.category_id,
                 created_by_id=user_id,
                 updated_by_id=user_id,
             )
@@ -146,6 +162,7 @@ def add_recurring_to_open_months(db: Session, item: RecurringItem, user_id: int 
                 due_date=due_date_for(ym, item.due_day),
                 expected_cents=item.default_amount_cents,
                 account_id=item.account_id,
+                category_id=item.category_id,
                 created_by_id=user_id,
                 updated_by_id=user_id,
             )
@@ -185,6 +202,30 @@ def _summarize(entries: list[Entry], kind: str, ref: date) -> KindSummary:
     )
 
 
+def _by_category(db: Session, ym: str, entries: list[Entry]) -> list[CategoryTotal]:
+    """Gastos do mês por categoria: despesas do mensal + compras do cartão (sem as reembolsáveis).
+
+    A despesa "Fatura <cartão>" fica de fora, porque as compras dela já entram uma a uma.
+    """
+    monthly: dict[int | None, int] = defaultdict(int)
+    card: dict[int | None, int] = defaultdict(int)
+    for e in entries:
+        if e.kind == EXPENSE and e.invoice_id is None:
+            monthly[e.category_id] += e.actual_cents if e.actual_cents is not None else e.expected_cents
+    purchases = db.execute(
+        select(CardTransaction.category_id, CardTransaction.amount_cents)
+        .join(Invoice)
+        .where(Invoice.ym == ym, CardTransaction.reimbursable.is_(False))
+    )
+    for category_id, cents in purchases:
+        card[category_id] += cents
+    totals = [
+        CategoryTotal(category_id=c, cents=monthly[c] + card[c], monthly_cents=monthly[c], card_cents=card[c])
+        for c in set(monthly) | set(card)
+    ]
+    return sorted((t for t in totals if t.monthly_cents or t.card_cents), key=lambda t: t.cents, reverse=True)
+
+
 def month_out(db: Session, ym: str) -> MonthOut:
     entries = list(
         db.scalars(
@@ -206,4 +247,5 @@ def month_out(db: Session, ym: str) -> MonthOut:
             balance_expected_cents=income.expected_cents - expense.expected_cents,
             balance_actual_cents=income.actual_cents - expense.actual_cents,
         ),
+        by_category=_by_category(db, ym, entries),
     )

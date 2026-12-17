@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, BarChart3, CircleCheck, PiggyBank, TrendingDown, TrendingUp } from 'lucide-react'
 import { api, type MonthData } from '../api'
+import CategoryBars from '../components/CategoryBars'
 import { Loading, StatCard } from '../components/ui'
 import { currentYm, money, monthLabel } from '../format'
 
@@ -12,8 +13,8 @@ function greeting() {
   return 'Boa noite'
 }
 
-// Versão inicial: resumo do mês atual e maiores despesas.
-// Gastos por categoria (compras do cartão), evolução e reembolsos vêm nas próximas etapas.
+// Versão inicial: resumo do mês atual, gastos por categoria e maiores despesas.
+// Evolução e reembolsos vêm nas próximas etapas.
 export default function Dashboard({ firstName }: { firstName: string }) {
   const ym = currentYm()
   const [data, setData] = useState<MonthData | null>(null)
@@ -71,6 +72,7 @@ export default function Dashboard({ firstName }: { firstName: string }) {
           />
         </section>
       )}
+      {data && <CategoryBars totals={data.by_category} />}
       {data && (
         <section className="block">
           <div className="block-head">

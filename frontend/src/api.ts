@@ -5,7 +5,7 @@ export type AccountKind = 'corrente' | 'poupanca' | 'investimento' | 'dinheiro' 
 
 export interface User { id: number; email: string; name: string; picture: string }
 export interface Account { id: number; name: string; bank: string; kind: AccountKind; color: string; active: boolean }
-/** Categoria das compras do cartão (não é usada no controle mensal). */
+/** Categoria dos gastos: compras do cartão e despesas do controle mensal. */
 export interface Category { id: number; name: string; color: string; active: boolean }
 export interface Card {
   id: number
@@ -72,6 +72,8 @@ export interface Recurring {
   default_amount_cents: number
   due_day: number | null
   account_id: number | null
+  /** Só em despesas; vale para o item em todos os meses. */
+  category_id: number | null
   active: boolean
   notes: string
 }
@@ -86,15 +88,26 @@ export interface Entry {
   expected_cents: number
   actual_cents: number | null
   account_id: number | null
+  category_id: number | null
+  /** Fatura de cartão que gerou a despesa: a categoria é a de cada compra. */
+  invoice_id: number | null
   notes: string
 }
-export type EntryInput = Omit<Entry, 'id' | 'ym' | 'recurring_item_id'>
+export type EntryInput = Omit<Entry, 'id' | 'ym' | 'recurring_item_id' | 'invoice_id'>
 export interface KindSummary {
   expected_cents: number
   actual_cents: number
   paid_count: number
   pending_count: number
   overdue_count: number
+}
+export interface CategoryTotal {
+  category_id: number | null
+  cents: number
+  /** Despesas do controle mensal. */
+  monthly_cents: number
+  /** Compras do cartão, sem as reembolsáveis. */
+  card_cents: number
 }
 export interface MonthData {
   ym: string
@@ -106,6 +119,7 @@ export interface MonthData {
     balance_expected_cents: number
     balance_actual_cents: number
   }
+  by_category: CategoryTotal[]
 }
 
 export class ApiError extends Error {

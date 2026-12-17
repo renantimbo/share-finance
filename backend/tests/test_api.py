@@ -112,10 +112,13 @@ def test_categories_crud(client):
     assert client.delete(f"/api/categories/{c['id']}").status_code == 204
 
 
-def test_entries_have_no_category(client):
+def test_income_has_no_category(client):
     _setup(client)
-    e = client.get("/api/months/2026-12").json()["entries"][0]
-    assert "category_id" not in e
+    cat = client.post("/api/categories", json={"name": "Casa"}).json()
+    sal = next(e for e in client.get("/api/months/2026-12").json()["entries"] if e["name"] == "Salário")
+    assert client.patch(f"/api/entries/{sal['id']}", json={"category_id": cat["id"]}).status_code == 422
+    r = client.post("/api/recurring", json={"name": "Bônus", "kind": "income", "category_id": cat["id"]})
+    assert r.status_code == 201 and r.json()["category_id"] is None
 
 
 def test_new_recurring_enters_open_months(client):

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { api, type Entry, type EntryInput, type Kind, type MonthData } from '../api'
 import { useCatalog } from '../catalog'
+import CategoryBars from '../components/CategoryBars'
 import EntryForm from '../components/EntryForm'
 import { InlineDate, InlineMoney, InlineSelect, InlineText } from '../components/Inline'
 import { Empty, Loading, StatCard } from '../components/ui'
@@ -35,7 +36,7 @@ export default function Monthly() {
   const params = useParams()
   const navigate = useNavigate()
   const ym = params.ym && /^\d{4}-\d{2}$/.test(params.ym) ? params.ym : currentYm()
-  const { recurring } = useCatalog()
+  const { recurring, reload } = useCatalog()
   const [data, setData] = useState<MonthData | null>(null)
   const [error, setError] = useState('')
   const [creating, setCreating] = useState<Creating>(null)
@@ -86,6 +87,8 @@ export default function Monthly() {
   const patch = async (e: Entry, data: Partial<EntryInput>) => {
     try {
       await api.entries.update(e.id, data)
+      // A categoria do recorrente muda também no cadastro.
+      if ('category_id' in data && e.recurring_item_id != null) await reload()
     } catch (err) {
       alert((err as Error).message)
       throw err
@@ -216,6 +219,8 @@ export default function Monthly() {
               />
             )
           })}
+
+          {data.entries.length > 0 && <CategoryBars totals={data.by_category} />}
         </>
       )}
 
@@ -239,11 +244,14 @@ function EntryTable({
   onPay: (e: Entry) => void
   onDelete: (e: Entry) => void
 }) {
-  const { accounts } = useCatalog()
+  const { accounts, categories } = useCatalog()
   const isIncome = kind === 'income'
   const total = rows.reduce((acc, e) => acc + (e.actual_cents ?? e.expected_cents), 0)
   const done = rows.filter((e) => entryStatus(e) === 'paid').length
   const Icon = isIncome ? ArrowDownLeft : ArrowUpRight
+  const catOptions = categories
+    .filter((c) => c.active || rows.some((e) => e.category_id === c.id))
+    .map((c) => ({ value: c.id, label: c.name, color: c.color }))
   const paidLabel = isIncome ? 'Recebido em' : 'Pago em'
   return (
     <section className="block">
@@ -261,10 +269,11 @@ function EntryTable({
         </div>
         <strong className={`block-total ${isIncome ? 'pos' : 'neg'}`}>{money(total)}</strong>
       </div>
-      <div className="table editable">
+      <div className={`table editable${isIncome ? '' : ' with-cat'}`}>
         <div className="tr th">
           <span>Status</span>
           <span>Descrição</span>
+          {!isIncome && <span>Categoria</span>}
           <span>Vencimento</span>
           <span className="num">Previsto</span>
           <span className="num">Real</span>
@@ -307,6 +316,22 @@ function EntryTable({
                   onSave={(notes) => save({ notes })}
                 />
               </span>
+              {!isIncome && (
+                <span data-label="Categoria">
+                  {e.invoice_id != null ? (
+                    <Link className="cat-by-purchase" to={`/cartoes/${e.ym}`} title="A fatura é categorizada por compra, em Cartões">
+                      por compra
+                    </Link>
+                  ) : (
+                    <InlineSelect
+                      label="Categoria"
+                      value={e.category_id}
+                      options={catOptions}
+                      onSave={(category_id) => save({ category_id })}
+                    />
+                  )}
+                </span>
+              )}
               <span data-label="Vencimento">
                 <InlineDate label="Vencimento" refYm={e.ym} value={e.due_date} onSave={(due_date) => save({ due_date })} />
               </span>

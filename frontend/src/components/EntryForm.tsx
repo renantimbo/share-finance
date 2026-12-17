@@ -17,6 +17,7 @@ const blank = (kind: Kind): Form => ({
   expected_cents: null,
   actual_cents: null,
   account_id: null,
+  category_id: null,
   notes: '',
 })
 
@@ -32,7 +33,7 @@ export default function EntryForm({
   onSave: (data: EntryInput) => Promise<void>
   onClose: () => void
 }) {
-  const { accounts } = useCatalog()
+  const { accounts, categories } = useCatalog()
   const [form, setForm] = useState<Form>(() => blank(kind))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -46,11 +47,11 @@ export default function EntryForm({
     setSaving(true)
     setError('')
     try {
-      // Receita não tem vencimento nem conta: não envia o que ficou de uma troca de tipo.
+      // Receita não tem vencimento, conta nem categoria: não envia o que ficou de uma troca de tipo.
       await onSave({
         ...form,
         expected_cents: form.expected_cents ?? 0,
-        ...(isIncome ? { due_date: null, account_id: null } : {}),
+        ...(isIncome ? { due_date: null, account_id: null, category_id: null } : {}),
       })
       onClose()
     } catch (err) {
@@ -134,6 +135,22 @@ export default function EntryForm({
             </Field>
           )}
         </div>
+
+        {!isIncome && (
+          <Field label="Categoria (opcional)">
+            <select
+              value={form.category_id ?? ''}
+              onChange={(e) => set('category_id', e.target.value ? Number(e.target.value) : null)}
+            >
+              <option value="">—</option>
+              {categories.filter((c) => c.active).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
 
         <Field label="Observações">
           <textarea rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} />

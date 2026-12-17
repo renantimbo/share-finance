@@ -189,3 +189,47 @@ def test_confirm_single_suggestion_and_reimport_keeps_review(client):
     assert first["reviewed"] is True and first["category_id"] == c["Transporte"]
     # A compra nova da mesma loja aprende com a conferida.
     assert inv["transactions"][1]["confidence"] >= 0.75
+
+
+def test_month_by_category_sums_monthly_and_cards_without_double_count(client):
+    card = _card(client)
+    c = _cats(client, "Comida", "Transporte")
+    inv = _import(client, card, _preview(client, card, "date,title,amount\n2026-11-01,UBER *TRIP,10.00\n2026-11-02,IFOOD,40.00\n2026-11-03,UBER *TRIP,7.00\n"))
+    client.patch(f"/api/card-transactions/{inv['transactions'][2]['id']}", json={"reimbursable": True})
+    url = "/api/months/2026-12/entries"
+    client.post(url, json={"name": "Feira", "expected_cents": 5000, "category_id": c["Comida"]})
+    client.post(url, json={"name": "Padaria", "expected_cents": 900, "actual_cents": 1000, "category_id": c["Comida"]})
+    client.post(url, json={"name": "Outro", "expected_cents": 300})
+    client.post(url, json={"name": "Venda", "kind": "income", "expected_cents": 99900, "category_id": c["Comida"]})
+    m = client.get("/api/months/2026-12").json()
+    assert m["by_category"] == [
+        {"category_id": c["Comida"], "cents": 10000, "monthly_cents": 6000, "card_cents": 4000},
+        {"category_id": c["Transporte"], "cents": 1000, "monthly_cents": 0, "card_cents": 1000},
+        {"category_id": None, "cents": 300, "monthly_cents": 300, "card_cents": 0},
+    ]
+    fat = next(e for e in m["entries"] if e["name"].startswith("Fatura"))
+    assert fat["invoice_id"] == inv["id"]
+    assert client.patch(f"/api/entries/{fat['id']}", json={"category_id": c["Comida"]}).status_code == 422
+
+
+def test_recurring_category_applies_to_all_months(client):
+    c = _cats(client, "Casa", "Lazer")
+    body = {"name": "Luz", "default_amount_cents": 100}
+    rec = client.post("/api/recurring", json=body).json()
+
+    def luz(ym):
+        return next(e for e in client.get(f"/api/months/{ym}").json()["entries"] if e["name"] == "Luz")
+
+    nov, dec = luz("2026-11"), luz("2026-12")
+    client.patch(f"/api/entries/{nov['id']}", json={"payment_date": "2026-11-05"})
+    # Escolher na tabela de um mês vale para o item: cadastro, meses abertos e os próximos.
+    r = client.patch(f"/api/entries/{dec['id']}", json={"category_id": c["Casa"]})
+    assert r.json()["category_id"] == c["Casa"]
+    assert client.get("/api/recurring").json()[0]["category_id"] == c["Casa"]
+    assert [luz(ym)["category_id"] for ym in ("2026-11", "2026-12", "2027-01")] == [c["Casa"]] * 3
+    # Pelo cadastro também.
+    client.put(f"/api/recurring/{rec['id']}", json={**body, "category_id": c["Lazer"]})
+    assert [luz(ym)["category_id"] for ym in ("2026-11", "2026-12", "2027-01")] == [c["Lazer"]] * 3
+    assert client.delete(f"/api/categories/{c['Lazer']}").status_code == 409
+    assert client.delete(f"/api/categories/{c['Casa']}").status_code == 204
+    assert client.put(f"/api/recurring/{rec['id']}", json={**body, "category_id": 999}).status_code == 422

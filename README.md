@@ -21,8 +21,9 @@ deploy/     Nginx, systemd e script de backup da VPS
   previsto e a conta vêm do mês anterior; se o item nunca apareceu, vêm do valor padrão do cadastro.
 - Depois de gerado, o mês fica salvo e é editável: dá para mudar valores, apagar itens ou adicionar avulsos.
   Itens apagados não voltam sozinhos. O botão *Recorrentes faltando* recoloca os que faltarem.
-- O controle mensal **não usa categoria**. As categorias (Comida, Lazer, Estudo…) servem só para as compras da
-  fatura do cartão.
+- As **categorias** (Comida, Lazer, Estudo…) valem para as despesas do mês e para as compras do cartão, e os
+  *Gastos por categoria* somam as duas. A despesa "Fatura <cartão>" não tem categoria nem entra nessa soma: contam
+  as compras dela, sem as reembolsáveis. No recorrente, a categoria vale para o item em todos os meses.
 - Status: **pago** quando tem data de pagamento; **atrasado** quando venceu e não foi pago; senão **a pagar**.
 
 ## Rodar localmente
@@ -130,5 +131,5 @@ alembic upgrade head
 
 1. **Reembolsos:** agrupar as compras reembolsáveis num *pedido de reembolso* (o pacote de comprovantes enviado à
    empresa). O pedido fica pendente até a empresa pagar, quando é ligado à receita recebida.
-2. **Dashboards:** evolução mensal, gastos do cartão por categoria, "gasto real nosso" e reembolsos a receber.
+2. **Dashboards:** evolução mensal, "gasto real nosso" e reembolsos a receber.
 3. **Celular/tablet:** PWA instalável.

@@ -1,4 +1,4 @@
-"""Cadastros: contas bancárias, categorias (do cartão) e itens recorrentes."""
+"""Cadastros: contas bancárias, categorias e itens recorrentes."""
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from ..auth import current_user
 from ..db import get_db
-from ..models import BankAccount, CardTransaction, Category, CreditCard, Entry, RecurringItem, User, utcnow
-from ..months import add_recurring_to_open_months, apply_recurring_changes
+from ..models import INCOME, BankAccount, CardTransaction, Category, CreditCard, Entry, RecurringItem, User, utcnow
+from ..months import add_recurring_to_open_months, apply_recurring_changes, set_recurring_category
 from ..schemas import AccountIn, AccountOut, CategoryIn, CategoryOut, RecurringIn, RecurringOut
 
 # Campos do recorrente que, ao mudar no cadastro, são levados aos lançamentos ainda não pagos.
@@ -34,11 +34,21 @@ def _check_account(db: Session, account_id: int | None) -> None:
         raise HTTPException(status_code=422, detail="Conta não existe.")
 
 
+def _recurring_data(db: Session, body: RecurringIn) -> dict:
+    _check_account(db, body.account_id)
+    if body.category_id is not None and db.get(Category, body.category_id) is None:
+        raise HTTPException(status_code=422, detail="Categoria não existe.")
+    data = body.model_dump()
+    if data["kind"] == INCOME:
+        data["category_id"] = None  # categoria é só de gastos
+    return data
+
+
 def _in_use(db: Session, *conditions) -> bool:
     return any(db.scalar(select(func.count()).where(c)) for c in conditions)
 
 
-IN_USE_MSG = "Está em uso em lançamentos ou recorrentes. Desative em vez de excluir, para manter o histórico."
+IN_USE_MSG = "Está em uso em lançamentos, recorrentes ou cartões. Desative em vez de excluir, para manter o histórico."
 
 
 # ---------- contas bancárias ----------
@@ -95,8 +105,10 @@ def update_category(obj_id: int, body: CategoryIn, db: Session = Depends(get_db)
 @router.delete("/categories/{obj_id}", status_code=204)
 def delete_category(obj_id: int, db: Session = Depends(get_db)):
     obj = _get(db, Category, obj_id)
-    if _in_use(db, CardTransaction.category_id == obj_id):
-        raise HTTPException(status_code=409, detail="Está em uso em compras do cartão. Desative em vez de excluir.")
+    if _in_use(
+        db, CardTransaction.category_id == obj_id, Entry.category_id == obj_id, RecurringItem.category_id == obj_id
+    ):
+        raise HTTPException(status_code=409, detail=IN_USE_MSG)
     db.delete(obj)
     db.commit()
 
@@ -111,8 +123,7 @@ def list_recurring(db: Session = Depends(get_db)):
 
 @router.post("/recurring", response_model=RecurringOut, status_code=201)
 def create_recurring(body: RecurringIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    _check_account(db, body.account_id)
-    obj = RecurringItem(**body.model_dump())
+    obj = RecurringItem(**_recurring_data(db, body))
     db.add(obj)
     db.flush()
     # Entra já no mês atual (e nos seguintes já abertos), sem precisar de "Recorrentes faltando".
@@ -125,11 +136,12 @@ def create_recurring(body: RecurringIn, user: User = Depends(current_user), db: 
 def update_recurring(
     obj_id: int, body: RecurringIn, user: User = Depends(current_user), db: Session = Depends(get_db)
 ):
-    _check_account(db, body.account_id)
     obj = _get(db, RecurringItem, obj_id)
-    data = body.model_dump()
+    data = _recurring_data(db, body)
     reactivated = not obj.active and body.active
     changed = {k for k in PROPAGATED if getattr(obj, k) != data[k]}
+    if obj.category_id != data["category_id"]:
+        set_recurring_category(db, obj, data["category_id"])
     _apply(obj, data)
     if "default_amount_cents" in changed:
         obj.amount_updated_at = utcnow()

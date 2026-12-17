@@ -61,6 +61,7 @@ class RecurringIn(BaseModel):
     default_amount_cents: int = Field(default=0, ge=0)
     due_day: int | None = Field(default=None, ge=1, le=31)
     account_id: int | None = None
+    category_id: int | None = None
     active: bool = True
     notes: str = ""
 
@@ -72,6 +73,7 @@ class RecurringOut(ORM):
     default_amount_cents: int
     due_day: int | None
     account_id: int | None
+    category_id: int | None
     active: bool
     notes: str
 
@@ -85,6 +87,7 @@ class EntryCreate(BaseModel):
     expected_cents: int = Field(default=0, ge=0)
     actual_cents: int | None = Field(default=None, ge=0)
     account_id: int | None = None
+    category_id: int | None = None
     notes: str = ""
 
 
@@ -98,6 +101,7 @@ class EntryUpdate(BaseModel):
     expected_cents: int | None = Field(default=None, ge=0)
     actual_cents: int | None = Field(default=None, ge=0)
     account_id: int | None = None
+    category_id: int | None = None
     notes: str | None = None
 
 
@@ -112,6 +116,8 @@ class EntryOut(ORM):
     expected_cents: int
     actual_cents: int | None
     account_id: int | None
+    category_id: int | None
+    invoice_id: int | None  # preenchido na despesa "Fatura <cartão>"
     notes: str
 
 
@@ -130,11 +136,19 @@ class MonthSummary(BaseModel):
     balance_actual_cents: int
 
 
+class CategoryTotal(BaseModel):
+    category_id: int | None
+    cents: int
+    monthly_cents: int  # despesas do controle mensal
+    card_cents: int  # compras do cartão, sem as reembolsáveis
+
+
 class MonthOut(BaseModel):
     ym: str
     generated: bool
     entries: list[EntryOut]
     summary: MonthSummary
+    by_category: list[CategoryTotal]
 
 
 # ---------- cartões ----------
