@@ -62,7 +62,7 @@ export default function SettingsPage() {
                       {!r.active && ' · inativo'}
                     </span>
                   </div>
-                  <span className={`num ${r.kind === 'income' ? 'pos' : ''}`}>{money(r.default_amount_cents)}</span>
+                  <span className={`num ${r.kind === 'income' ? 'pos' : ''}`}>{money(r.default_amount_cents || null)}</span>
                   <RowActions
                     onEdit={() => setDialog({ type: 'recurring', item: r })}
                     onDelete={() => remove(r.name, () => api.recurring.remove(r.id))}
@@ -249,11 +249,11 @@ function ActiveToggle({ value, onChange, label }: { value: boolean; onChange: (v
   )
 }
 
-// No formulário o valor pode ficar vazio (mostra só o placeholder); é exigido ao salvar.
+// O valor padrão é opcional: vazio no formulário é salvo como 0, e 0 aparece como vazio.
 type RecurringForm = Omit<Recurring, 'id' | 'default_amount_cents'> & { default_amount_cents: number | null }
 
 function RecurringDialog({ item, onClose }: { item?: Recurring; onClose: () => void }) {
-  const initial: RecurringForm = item ?? {
+  const initial: RecurringForm = item ? { ...item, default_amount_cents: item.default_amount_cents || null } : {
     name: '',
     kind: 'expense',
     default_amount_cents: null,
@@ -268,8 +268,7 @@ function RecurringDialog({ item, onClose }: { item?: Recurring; onClose: () => v
       initial={initial}
       onClose={onClose}
       save={(v) => {
-        if (v.default_amount_cents == null) throw new Error('Informe o valor padrão.')
-        const data = { ...v, default_amount_cents: v.default_amount_cents }
+        const data = { ...v, default_amount_cents: v.default_amount_cents ?? 0 }
         return item ? api.recurring.update(item.id, data) : api.recurring.create(data)
       }}
     >
@@ -291,7 +290,7 @@ function RecurringDialog({ item, onClose }: { item?: Recurring; onClose: () => v
             <input value={v.name} onChange={(e) => set('name', e.target.value)} required autoFocus maxLength={150} />
           </Field>
           <div className="grid-2">
-            <Field label="Valor padrão">
+            <Field label="Valor padrão (opcional)">
               <MoneyField value={v.default_amount_cents} onChange={(c) => set('default_amount_cents', c)} />
             </Field>
             <Field label="Dia do vencimento (opcional)">

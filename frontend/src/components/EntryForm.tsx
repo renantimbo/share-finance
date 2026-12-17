@@ -6,7 +6,7 @@ import { todayIso } from '../format'
 import { DateInput } from './DateInput'
 import { Field, Modal, MoneyField } from './ui'
 
-// O valor previsto começa vazio (só o placeholder) e é exigido ao salvar.
+// O valor previsto é opcional: vazio é salvo como 0, que a tabela mostra como "—".
 type Form = Omit<EntryInput, 'expected_cents'> & { expected_cents: number | null }
 
 const blank = (kind: Kind): Form => ({
@@ -43,17 +43,13 @@ export default function EntryForm({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (form.expected_cents == null) {
-      setError('Informe o valor previsto.')
-      return
-    }
     setSaving(true)
     setError('')
     try {
       // Receita não tem vencimento nem conta: não envia o que ficou de uma troca de tipo.
       await onSave({
         ...form,
-        expected_cents: form.expected_cents,
+        expected_cents: form.expected_cents ?? 0,
         ...(isIncome ? { due_date: null, account_id: null } : {}),
       })
       onClose()
@@ -90,13 +86,18 @@ export default function EntryForm({
         )}
 
         <div className="grid-2">
-          <Field label="Valor previsto">
+          <Field label="Valor previsto (opcional)">
             <MoneyField value={form.expected_cents} onChange={(v) => set('expected_cents', v)} />
           </Field>
           <Field label="Valor real">
             <div className="row-input">
               <MoneyField value={form.actual_cents} onChange={(v) => set('actual_cents', v)} placeholder="—" />
-              <button type="button" className="btn small ghost" onClick={() => set('actual_cents', form.expected_cents)}>
+              <button
+                type="button"
+                className="btn small ghost"
+                disabled={form.expected_cents == null}
+                onClick={() => set('actual_cents', form.expected_cents)}
+              >
                 = previsto
               </button>
             </div>

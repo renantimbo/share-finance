@@ -197,3 +197,13 @@ def test_account_color(client):
     upd = client.put(f"/api/accounts/{acc['id']}", json={"name": "Nu Renan", "color": "#1D4ED8"}).json()
     assert upd["color"] == "#1D4ED8"
     assert client.post("/api/accounts", json={"name": "X", "color": "roxo"}).status_code == 422
+
+
+def test_previsto_opcional(client):
+    r = client.post("/api/recurring", json={"name": "Luz"})
+    assert r.status_code == 201 and r.json()["default_amount_cents"] == 0
+    r = client.post("/api/months/2026-12/entries", json={"name": "Venda", "kind": "income"})
+    assert r.status_code == 201 and r.json()["expected_cents"] == 0
+    luz = _entry(client, "2026-12", "Luz")
+    r = client.patch(f"/api/entries/{luz['id']}", json={"payment_date": "2026-12-10", "actual_cents": None})
+    assert r.status_code == 200 and r.json()["actual_cents"] is None

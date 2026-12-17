@@ -70,8 +70,11 @@ export default function Monthly() {
   }
 
   const sync = () => run(async () => setData(await api.months.syncRecurring(ym)))
+  // Sem previsto (0), o valor real fica vazio para ser preenchido, em vez de virar R$ 0,00.
   const quickPay = (e: Entry) =>
-    run(() => api.entries.update(e.id, { payment_date: todayIso(), actual_cents: e.actual_cents ?? e.expected_cents }))
+    run(() =>
+      api.entries.update(e.id, { payment_date: todayIso(), actual_cents: e.actual_cents ?? (e.expected_cents || null) }),
+    )
   const remove = (e: Entry) => {
     if (confirm(`Excluir "${e.name}" de ${monthLabel(ym)}?`)) run(() => api.entries.remove(e.id))
   }
@@ -271,7 +274,7 @@ function EntryTable({
         </div>
         {rows.map((e) => {
           const st = entryStatus(e)
-          const diff = e.actual_cents != null ? e.actual_cents - e.expected_cents : 0
+          const diff = e.actual_cents != null && e.expected_cents > 0 ? e.actual_cents - e.expected_cents : 0
           const save = (data: Partial<EntryInput>) => onPatch(e, data)
           const accOptions = accounts
             .filter((a) => a.active || a.id === e.account_id)
@@ -310,8 +313,7 @@ function EntryTable({
               <span data-label="Previsto" className="num">
                 <InlineMoney
                   label="Previsto"
-                  value={e.expected_cents}
-                  placeholder="0,00"
+                  value={e.expected_cents || null}
                   onSave={(c) => save({ expected_cents: c ?? 0 })}
                 />
               </span>
